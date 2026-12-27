@@ -23,23 +23,51 @@ jobs:
           python-version: "3.13"
 
       - name: Install dependencies
+        shell: cmd
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Build onedir executables
-        run: powershell -ExecutionPolicy Bypass -File .\build.ps1
+      - name: Unit tests
+        shell: cmd
+        run: python -m unittest discover -s tests -v
 
-      - name: Package portable zip
+      - name: Build portable EXE
+        shell: cmd
+        run: python build.py
+
+      - name: Package portable ZIP
+        shell: cmd
         run: python package.py
 
+      - name: Smoke-test packaged ZIP
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "smoke"
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          Expand-Archive JONR-P20-Pro-portable.zip -DestinationPath $dir
+          $p = Start-Process -FilePath "$dir\JONR-P20-Pro.exe" -ArgumentList "--no-browser","--no-prompt","--port","5056" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $a = Invoke-WebRequest "http://127.0.0.1:5056/" -UseBasicParsing -TimeoutSec 2
+                $b = Invoke-WebRequest "http://127.0.0.1:5056/api/health" -UseBasicParsing -TimeoutSec 2
+                if ($a.StatusCode -eq 200 -and $b.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "packaged exe did not serve HTTP 200" }
+            Write-Host "smoke test OK"
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: powershell
+        shell: pwsh
         run: |
-          gh release create "${{ github.ref_name }}" `
-            JONR-P20-Pro-portable.zip `
-            --title "${{ github.ref_name }}" `
-            --generate-notes
+          gh release create "${{ github.ref_name }}" JONR-P20-Pro-portable.zip --title "${{ github.ref_name }}" --generate-notes

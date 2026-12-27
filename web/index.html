@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JONR P20 Pro Controller</title>
+<script>
+try {
+  const t = localStorage.getItem("jonr.theme");
+  document.documentElement.dataset.theme = (t === "light" || t === "dark") ? t : "system";
+} catch (e) {
+  document.documentElement.dataset.theme = "system";
+}
+</script>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="rail" id="rail">
+
+  <!-- ===== 1. Map Workspace ===== -->
+  <section class="win win-map" id="winMap">
+    <div class="map-hud-top">
+      <div class="map-stats">
+        <div class="ms"><b id="statArea">0</b><span>m²</span><em>면적</em></div>
+        <div class="ms"><b id="statTime">0</b><span>min</span><em>시간</em></div>
+        <div class="ms"><b id="statBattery">–</b><span>%</span><em>배터리</em></div>
+      </div>
+      <div class="map-top-actions">
+        <button class="hud-btn" id="refreshMapBtn" title="지도 새로고침">↻</button>
+        <button class="hud-btn" id="cfgBtn" title="설정">⚙</button>
+      </div>
+    </div>
+
+    <div class="alert-banner hidden" id="alertBanner"></div>
+
+    <div class="map-wrap" id="mapWrap">
+      <div class="map-inner" id="mapInner">
+        <img id="mapImg" alt="지도">
+      </div>
+      <canvas id="mapCanvas"></canvas>
+      <div class="map-labels" id="mapLabels"></div>
+      <div class="map-placeholder" id="mapPlaceholder">
+        <div class="mph">
+          <div class="spinner" id="mapSpinner"></div>
+          <div class="mp-text" id="mapPlaceholderText">지도 불러오는 중…</div>
+        </div>
+      </div>
+      <div class="map-hud-bottom">
+        <div class="state-pill">
+          <span class="state-badge" id="stateBadge">연결 중…</span>
+          <span class="cache-badge" title="Mi 클라우드 캐시(datasource=3) 기반 조회 — 기기 알림 스팸 없음">클라우드 캐시 · 무알림</span>
+        </div>
+        <div class="map-controls">
+          <div class="zoom-hint">Ctrl + 스크롤: 확대/축소 · 우클릭 드래그: 이동</div>
+          <div class="zoom-ctl">
+            <button id="zoomOut" type="button">−</button>
+            <span id="zoomVal">100%</span>
+            <button id="zoomIn" type="button">+</button>
+            <button id="zoomFit" type="button" title="화면 맞춤">⤢</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 2. Primary Control Rail ===== -->
+  <section class="win win-side" id="winMain">
+    <div class="win-head">
+      <div>
+        <h1>JONR P20 Pro</h1>
+        <span class="sub" id="mainSub">–</span>
+      </div>
+    </div>
+
+    <div class="seg modes" id="toolTabs">
+      <button type="button" class="tab active" data-tool="full">전체 청소</button>
+      <button type="button" class="tab" data-tool="room">방 청소</button>
+      <button type="button" class="tab" data-tool="zone">구역 청소</button>
+      <button type="button" class="tab" data-tool="walls">영역·문턱</button>
+    </div>
+
+    <div class="block">
+      <div class="block-title">지도 선택</div>
+      <div class="row">
+        <select id="mapSel"></select>
+        <button type="button" class="btn" id="mapSwitchBtn">전환</button>
+      </div>
+    </div>
+
+    <!-- Clean Pane -->
+    <div id="cleanPane">
+      <div class="block">
+        <div class="block-title">청소 모드</div>
+        <div class="seg grid2" id="modeSeg">
+          <button type="button" data-v="0">흡입 + 물걸레</button>
+          <button type="button" data-v="1">흡입만</button>
+          <button type="button" data-v="2">물걸레만</button>
+          <button type="button" data-v="3">흡입 후 물걸레</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-title">흡입력 <span class="dim" id="fanDim"></span></div>
+        <div class="seg" id="fanSeg">
+          <button type="button" data-v="0">저소음</button>
+          <button type="button" data-v="1">표준</button>
+          <button type="button" data-v="2">강력</button>
+          <button type="button" data-v="3">터보</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-title">물걸레 습도 <span class="dim" id="waterDim"></span></div>
+        <div class="seg" id="waterSeg">
+          <button type="button" data-v="0">낮음</button>
+          <button type="button" data-v="1">보통</button>
+          <button type="button" data-v="2">높음</button>
+        </div>
+      </div>
+
+      <div class="block two-col">
+        <div>
+          <div class="block-title">청소 횟수</div>
+          <div class="seg" id="countSeg">
+            <button type="button" data-v="1">1회</button>
+            <button type="button" data-v="2">2회</button>
+          </div>
+        </div>
+        <div>
+          <div class="block-title">청소 경로</div>
+          <div class="seg" id="routeSeg">
+            <button type="button" data-v="0">쾌속</button>
+            <button type="button" data-v="1">일반</button>
+            <button type="button" data-v="2">꼼꼼</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="block hidden" id="roomBlock">
+        <div class="block-title">방 선택 <span class="dim">클릭 순서 = 청소 순서</span></div>
+        <div class="chips" id="roomChips"></div>
+      </div>
+
+      <div class="block hidden" id="zoneBlock">
+        <div class="block-title">구역 청소 <span class="dim" id="zoneCountLabel">0/10</span></div>
+        <p class="hint" id="zoneHint">지도에서 드래그하여 최대 10개 구역을 지정하세요.</p>
+      </div>
+
+      <div class="block">
+        <div class="block-title">동작</div>
+        <div class="action-grid">
+          <div class="col">
+            <button type="button" class="btn primary" id="startBtn">▶ 청소 시작</button>
+            <button type="button" class="btn" id="stopBtn">■ 작업 종료</button>
+            <button type="button" class="btn" id="dockBtn">⌂ 복귀</button>
+          </div>
+          <div class="col">
+            <button type="button" class="btn" id="collectBtn">먼지 비움</button>
+            <button type="button" class="btn" id="washBtn">걸레 세척</button>
+            <button type="button" class="btn" id="dryBtn">걸레 건조</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Walls / Doorsill / Carpet Editor Pane -->
+    <div id="wallsPane" class="hidden">
+      <div class="block">
+        <div class="block-title">영역 종류</div>
+        <div class="chips" id="kindChips">
+          <button type="button" class="chip sel" data-kind="thres">문턱</button>
+          <button type="button" class="chip" data-kind="virtual">가상벽 / 진입금지</button>
+          <button type="button" class="chip" data-kind="mop">물걸레 금지</button>
+          <button type="button" class="chip" data-kind="carpet">카펫</button>
+        </div>
+      </div>
+
+      <div class="block" id="thresModeBlock">
+        <div class="block-title">추가 방식</div>
+        <div class="row">
+          <select id="thresMode">
+            <option value="doorsill">직선</option>
+            <option value="rect">사각형</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="block" id="typeBlock">
+        <div class="block-title">세부 종류</div>
+        <div class="row">
+          <select id="elemType"></select>
+          <button type="button" class="help-btn" id="typeHelp" title="설명">?</button>
+        </div>
+      </div>
+
+      <div class="legacy-warn hidden" id="legacyThresWarn">
+        <div class="lw-text">
+          <b>손상된 2점 문턱 감지됨</b>
+          <span>구버전 앱에서 저장된 2점 문턱(<code>,0,0,0,0</code>)이 있습니다. 4점 사각형으로 복구해야 로봇이 정상 인식합니다.</span>
+        </div>
+        <button type="button" class="btn warn-btn" id="repairLegacyBtn">손상된 문턱 일괄 복구 준비</button>
+      </div>
+
+      <div class="block">
+        <div class="block-title">목록 <span class="dim" id="elemCountDim"></span></div>
+        <div id="elemList" class="list"></div>
+      </div>
+
+      <div class="block">
+        <div class="row">
+          <button type="button" class="btn primary" id="wallsSaveBtn" disabled>변경 없음</button>
+          <button type="button" class="btn ghost" id="wallsCancelBtn">편집 취소</button>
+        </div>
+        <p class="hint" id="wallsHint">문턱: 문틈을 따라 드래그하여 추가합니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 3. Settings Drawer ===== -->
+  <section class="win win-side hidden" id="winSettings">
+    <div class="win-head"><h2>설정</h2><button type="button" class="close" data-close="winSettings">✕</button></div>
+    <div class="block">
+      <div class="block-title">테마</div>
+      <div class="seg" id="themeSeg">
+        <button type="button" data-theme-v="system">시스템</button>
+        <button type="button" data-theme-v="light">라이트</button>
+        <button type="button" data-theme-v="dark">다크</button>
+      </div>
+    </div>
+    <button type="button" class="rowbtn" data-open="winRobot">로봇 설정 <span>›</span></button>
+    <button type="button" class="rowbtn" data-open="winStation">스테이션 설정 <span>›</span></button>
+    <button type="button" class="rowbtn" data-open="winConsum">소모품 및 유지보수 <span>›</span></button>
+    <button type="button" class="rowbtn" id="locateBtn">로봇 위치 찾기 <span>🔔</span></button>
+
+    <div class="conn-block">
+      <div class="block-title">연결 설정</div>
+      <label class="field">청소기 IP
+        <input id="cfgIp" value="" inputmode="decimal" autocomplete="off">
+      </label>
+      <div class="field">
+        <div class="field-head">
+          <label for="cfgToken">Token (32자리)</label>
+          <button type="button" class="field-link" id="cfgTokenEye">보기</button>
+        </div>
+        <input id="cfgToken" type="password" placeholder="32자리 hex" autocomplete="off" spellcheck="false">
+      </div>
+      <label class="field">DID
+        <input id="cfgDid" placeholder="DID" autocomplete="off">
+      </label>
+      <label class="field">클라우드 서버
+        <input id="cfgServer" placeholder="자동 감지 (예: tw, kr, cn)" autocomplete="off">
+      </label>
+      <button class="btn primary full" id="cfgSave" type="button">연결 테스트 및 저장</button>
+      <p id="cfgMsg" class="hint conn-msg"></p>
+    </div>
+  </section>
+
+  <!-- ===== 4. Robot Settings Drawer ===== -->
+  <section class="win win-side hidden" id="winRobot">
+    <div class="win-head"><h2>로봇 설정</h2><button type="button" class="close" data-close="winRobot">✕</button></div>
+
+    <div class="block">
+      <div class="block-title">전역 카펫 청소 방식</div>
+      <div class="seg grid2" id="carpetSeg">
+        <button type="button" data-v="0">카펫 적응</button>
+        <button type="button" data-v="1">카펫 회피</button>
+        <button type="button" data-v="2">카펫 통과</button>
+        <button type="button" data-v="3">카펫 무시</button>
+      </div>
+      <label class="switch" id="boostWrap"><input type="checkbox" id="optCarpetBoost"><span>카펫 부스트</span></label>
+      <label class="switch" id="twiceWrap"><input type="checkbox" id="optCarpetTwice"><span>카펫 2회 청소</span></label>
+      <label class="switch" id="firstWrap"><input type="checkbox" id="optCarpetFirst"><span>카펫 먼저 청소</span></label>
+    </div>
+
+    <div class="block">
+      <label class="switch"><input type="checkbox" id="optMopAugment"><span>물걸레 확장</span></label>
+      <label class="switch"><input type="checkbox" id="optBreakClean"><span>중단된 구역 이어서 청소</span></label>
+      <label class="switch"><input type="checkbox" id="optChildLock"><span>차일드락</span></label>
+    </div>
+
+    <div class="block">
+      <label class="switch"><input type="checkbox" id="optDisturb"><span>청소금지 시간</span></label>
+      <div id="disturbBox" class="hidden">
+        <div class="row">
+          <label class="mini">시작 <input type="time" id="dndStart" value="22:00"></label>
+          <label class="mini">종료 <input type="time" id="dndEnd" value="08:00"></label>
+        </div>
+        <label class="switch"><input type="checkbox" id="dndNoDust"><span>자동 먼지 비움 안함</span></label>
+        <label class="switch"><input type="checkbox" id="dndNoDry"><span>자동 건조 안함</span></label>
+        <button type="button" class="btn primary full" id="dndSave">시간 저장</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-title">음성 안내</div>
+      <select id="langSel">
+        <option value="1">중국어</option><option value="2">영어</option>
+        <option value="3">러시아어</option><option value="4">독일어</option>
+        <option value="5">이탈리아어</option><option value="6">프랑스어</option>
+        <option value="7">폴란드어</option><option value="8">스페인어</option>
+        <option value="9">한국어</option><option value="10">중국어(번체)</option>
+        <option value="11">베트남어</option>
+      </select>
+      <label class="mini">음량 <span id="volVal">–</span>
+        <input type="range" id="volRange" min="0" max="100" step="1">
+      </label>
+    </div>
+  </section>
+
+  <!-- ===== 5. Station Settings Drawer ===== -->
+  <section class="win win-side hidden" id="winStation">
+    <div class="win-head"><h2>스테이션 설정</h2><button type="button" class="close" data-close="winStation">✕</button></div>
+
+    <div class="block">
+      <div class="block-title">물걸레 세척 간격</div>
+      <div class="seg" id="mopFreqSeg">
+        <button type="button" data-v="5">5분</button>
+        <button type="button" data-v="10">10분</button>
+        <button type="button" data-v="15">15분</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <label class="switch"><input type="checkbox" id="optDrying"><span>열풍 건조</span></label>
+      <div class="seg" id="dryTimeSeg">
+        <button type="button" data-v="120">2시간</button>
+        <button type="button" data-v="180">3시간</button>
+        <button type="button" data-v="240">4시간</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-title">자동 먼지 비움</div>
+      <div class="seg" id="dustSeg">
+        <button type="button" data-v="0">끄기</button>
+        <button type="button" data-v="3">5회마다</button>
+        <button type="button" data-v="1">1회마다</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 6. Consumables Drawer ===== -->
+  <section class="win win-side hidden" id="winConsum">
+    <div class="win-head"><h2>소모품 및 유지보수</h2><button type="button" class="close" data-close="winConsum">✕</button></div>
+    <div id="consumList" class="list"></div>
+    <p class="hint">클라우드 캐시에서 안전하게 읽어옵니다. (알림 스팸 없음)</p>
+  </section>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<dialog id="helpDlg" class="help">
+  <h3 id="helpTitle">설명</h3>
+  <dl id="helpBody"></dl>
+  <div class="row"><button type="button" class="btn" onclick="document.getElementById('helpDlg').close()">닫기</button></div>
+</dialog>
+
+<script src="/static/js/api.js"></script>
+<script src="/static/js/map_editor.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
